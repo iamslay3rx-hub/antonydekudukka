@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Antony Francis — Clock</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0d0d0f;
+    --surface: #18181c;
+    --border: rgba(255,255,255,0.08);
+    --text-primary: #f0f0f0;
+    --text-secondary: rgba(240,240,240,0.55);
+    --text-muted: rgba(240,240,240,0.3);
+    --acc: #378ADD;
+  }
+
+  body {
+    font-family: 'Georgia', serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+
+  .app { width: 100%; max-width: 480px; text-align: center; }
+
+  .greet {
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+  }
+
+  .name {
+    font-size: 28px;
+    font-style: italic;
+    letter-spacing: 0.02em;
+    color: var(--text-primary);
+    margin-bottom: 2rem;
+    font-weight: 400;
+  }
+
+  /* Mode bar */
+  .mode-bar { display: flex; gap: 6px; justify-content: center; margin-bottom: 1.8rem; }
+  .tb {
+    font-size: 12px; padding: 5px 18px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    cursor: pointer;
+    color: var(--text-secondary);
+    transition: all 0.15s;
+    font-family: inherit;
+  }
+  .tb:hover { background: var(--surface); color: var(--text-primary); }
+  .tb.on { background: var(--surface); color: var(--text-primary); border-color: rgba(255,255,255,0.2); }
+
+  /* Digital view */
+  .cv { display: none; }
+  .cv.show { display: block; }
+
+  .ring-wrap { position: relative; width: 260px; height: 260px; margin: 0 auto 1.8rem; }
+  .arc-svg { position: absolute; inset: 0; width: 260px; height: 260px; transform: rotate(-90deg); }
+  .abg { fill: none; stroke: rgba(255,255,255,0.07); stroke-width: 2; }
+  .afg { fill: none; stroke-linecap: round; stroke-width: 2.5; transition: stroke-dashoffset 0.9s linear; }
+  .afg.fast { transition: stroke-dashoffset 0.05s linear; }
+
+  .ti {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px;
+  }
+  .hhmm {
+    font-family: 'Courier New', monospace;
+    font-size: 58px; font-weight: 700;
+    line-height: 1; letter-spacing: -3px;
+    color: var(--text-primary);
+  }
+  .ss { font-family: 'Courier New', monospace; font-size: 21px; color: var(--text-secondary); }
+  .ms { font-family: 'Courier New', monospace; font-size: 12px; color: var(--text-muted); letter-spacing: 1px; }
+  .ap { font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--text-muted); margin-top: 2px; }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.1} }
+  .col { display: inline-block; animation: blink 1s step-end infinite; }
+
+  /* Analog view */
+  .ana-wrap { width: 240px; height: 240px; margin: 0 auto 1.8rem; }
+  .ana-svg { width: 240px; height: 240px; }
+
+  /* Date / day */
+  .date-row { font-size: 13px; color: var(--text-secondary); letter-spacing: 0.04em; margin-bottom: 10px; font-family: 'Courier New', monospace; }
+  .days { display: flex; gap: 5px; justify-content: center; margin-bottom: 1.8rem; }
+  .dy { font-size: 10px; padding: 3px 9px; border-radius: 100px; color: var(--text-muted); font-family: 'Courier New', monospace; letter-spacing: 0.05em; }
+  .dy.now { background: var(--surface); color: var(--text-primary); border: 1px solid var(--border); }
+
+  /* Controls */
+  .ctrl-panel {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    background: var(--surface);
+  }
+  .ctrl-row { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; justify-content: center; }
+  .ctrl-row:last-child { margin-bottom: 0; }
+  .ctrl-label { font-size: 10px; color: var(--text-muted); letter-spacing: 0.12em; text-transform: uppercase; min-width: 50px; text-align: right; font-family: 'Courier New', monospace; }
+  .sep { width: 1px; height: 18px; background: var(--border); flex-shrink: 0; }
+
+  .dot {
+    width: 17px; height: 17px; border-radius: 50%; cursor: pointer;
+    border: 2px solid transparent;
+    transition: transform 0.12s, border-color 0.12s;
+    flex-shrink: 0;
+  }
+  .dot:hover { transform: scale(1.3); }
+  .dot.sel { border-color: rgba(255,255,255,0.7); }
+
+  .hslider {
+    -webkit-appearance: none; width: 100%;
+    height: 6px; border-radius: 3px; outline: none; cursor: pointer; border: none;
+    background: linear-gradient(to right,hsl(0,80%,55%),hsl(60,80%,55%),hsl(120,80%,45%),hsl(180,80%,45%),hsl(240,80%,60%),hsl(300,80%,55%),hsl(360,80%,55%));
+    flex: 1; min-width: 120px;
+  }
+  .hslider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px;
+    border-radius: 50%; background: #fff; border: 2px solid #666; cursor: pointer;
+  }
+  .hslider::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #666; cursor: pointer; }
+
+  .rainbow-btn {
+    font-size: 11px; padding: 4px 13px;
+    border: 1px solid var(--border);
+    border-radius: 6px; background: transparent;
+    cursor: pointer; color: var(--text-secondary);
+    transition: all 0.15s; font-family: inherit;
+  }
+  .rainbow-btn:hover { background: rgba(255,255,255,0.06); }
+  .rainbow-btn.on { background: rgba(255,255,255,0.08); color: var(--text-primary); border-color: rgba(255,255,255,0.2); }
+
+  .legend { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--text-muted); margin-top: 1rem; justify-content: center; font-family: 'Courier New', monospace; }
+  .leg-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="greet" id="greet">Good morning</div>
+  <div class="name">Antony Francis</div>
+
+  <div class="mode-bar">
+    <button class="tb on" id="bDig" onclick="setMode('d')">Digital</button>
+    <button class="tb" id="bAna" onclick="setMode('a')">Analog</button>
+  </div>
+
+  <!-- Digital -->
+  <div class="cv show" id="dv">
+    <div class="ring-wrap">
+      <svg class="arc-svg" viewBox="0 0 260 260">
+        <circle class="abg" cx="130" cy="130" r="122"/>
+        <circle class="afg" id="hrArc" cx="130" cy="130" r="122"/>
+        <circle class="abg" cx="130" cy="130" r="106"/>
+        <circle class="afg" id="mnArc" cx="130" cy="130" r="106"/>
+        <circle class="abg" cx="130" cy="130" r="90"/>
+        <circle class="afg fast" id="scArc" cx="130" cy="130" r="90"/>
+      </svg>
+      <div class="ti">
+        <div class="hhmm" id="hhmm">00<span class="col">:</span>00</div>
+        <div class="ss" id="ss">:00</div>
+        <div class="ms" id="ms">000</div>
+        <div class="ap" id="ap">AM</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Analog -->
+  <div class="cv" id="av">
+    <div class="ana-wrap">
+      <svg class="ana-svg" viewBox="0 0 240 240" id="aSvg">
+        <circle cx="120" cy="120" r="115" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1"/>
+        <g id="ticks"></g>
+        <line id="hHand" x1="120" y1="120" x2="120" y2="62" stroke="var(--text-primary)" stroke-width="5" stroke-linecap="round"/>
+        <line id="mHand" x1="120" y1="120" x2="120" y2="28" stroke="rgba(240,240,240,0.7)" stroke-width="3" stroke-linecap="round"/>
+        <line id="sHand" x1="120" y1="132" x2="120" y2="20" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="120" cy="120" r="5" fill="rgba(240,240,240,0.6)"/>
+        <circle cx="120" cy="120" r="2.5" id="dotCenter" fill="var(--bg)"/>
+      </svg>
+    </div>
+  </div>
+
+  <div class="date-row" id="dr"></div>
+  <div class="days" id="db"></div>
+
+  <div class="ctrl-panel">
+    <div class="ctrl-row">
+      <span class="ctrl-label">Format</span>
+      <button class="tb on" id="b12" onclick="setFmt(12)">12h</button>
+      <button class="tb" id="b24" onclick="setFmt(24)">24h</button>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-label">Color</span>
+      <span class="dot sel" style="background:#378ADD" onclick="pick('#378ADD',this)"></span>
+      <span class="dot" style="background:#1D9E75" onclick="pick('#1D9E75',this)"></span>
+      <span class="dot" style="background:#7F77DD" onclick="pick('#7F77DD',this)"></span>
+      <span class="dot" style="background:#D85A30" onclick="pick('#D85A30',this)"></span>
+      <span class="dot" style="background:#D4537E" onclick="pick('#D4537E',this)"></span>
+      <span class="dot" style="background:#BA7517" onclick="pick('#BA7517',this)"></span>
+      <span class="dot" style="background:#20b2c8" onclick="pick('#20b2c8',this)"></span>
+      <span class="dot" style="background:#e05c9a" onclick="pick('#e05c9a',this)"></span>
+      <span class="dot" style="background:#3aa87a" onclick="pick('#3aa87a',this)"></span>
+      <span class="dot" style="background:#c0392b" onclick="pick('#c0392b',this)"></span>
+      <div class="sep"></div>
+      <button class="rainbow-btn" id="rbBtn" onclick="toggleRainbow()">🌈 Auto</button>
+    </div>
+    <div class="ctrl-row">
+      <span class="ctrl-label">Hue</span>
+      <input type="range" class="hslider" id="hue" min="0" max="360" value="213" oninput="pickHue(this.value)" style="flex:1;min-width:120px;">
+    </div>
+  </div>
+
+  <div class="legend">
+    <span class="leg-dot" id="ldH" style="background:#378ADD"></span> hours
+    &nbsp;
+    <span class="leg-dot" id="ldM" style="background:#378ADD;opacity:0.65"></span> minutes
+    &nbsp;
+    <span class="leg-dot" id="ldS" style="background:#378ADD;opacity:0.4"></span> seconds
+  </div>
+</div>
+
+<script>
+let fmt=12, acc='#378ADD', mode='d', rainbow=false, rbAngle=0;
+const DAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const C122=2*Math.PI*122, C106=2*Math.PI*106, C90=2*Math.PI*90;
+
+function pad(n,l=2){return String(n).padStart(l,'0');}
+function greet(h){return h<5?'Good night':h<12?'Good morning':h<17?'Good afternoon':h<21?'Good evening':'Good night';}
+
+function setMode(m){
+  mode=m;
+  document.getElementById('dv').className='cv'+(m==='d'?' show':'');
+  document.getElementById('av').className='cv'+(m==='a'?' show':'');
+  document.getElementById('bDig').className='tb'+(m==='d'?' on':'');
+  document.getElementById('bAna').className='tb'+(m==='a'?' on':'');
+}
+
+function setFmt(f){
+  fmt=f;
+  document.getElementById('b12').className='tb'+(f===12?' on':'');
+  document.getElementById('b24').className='tb'+(f===24?' on':'');
+}
+
+function applyAccent(c){
+  acc=c;
+  document.documentElement.style.setProperty('--acc',c);
+  [['hrArc',1],['mnArc',0.65],['scArc',0.4]].forEach(([id,op])=>{
+    const el=document.getElementById(id);
+    el.style.stroke=c; el.style.opacity=op;
+  });
+  document.getElementById('sHand').style.stroke=c;
+  document.getElementById('dotCenter').style.fill=c;
+  document.getElementById('ldH').style.background=c;
+  document.getElementById('ldM').style.background=c;
+  document.getElementById('ldS').style.background=c;
+}
+
+function pick(c,el){
+  rainbow=false;
+  document.getElementById('rbBtn').className='rainbow-btn';
+  document.querySelectorAll('.dot').forEach(d=>d.classList.remove('sel'));
+  el.classList.add('sel');
+  applyAccent(c);
+}
+
+function hslToHex(h,s,l){
+  s/=100; l/=100;
+  const a=s*Math.min(l,1-l);
+  const f=n=>{const k=(n+h/30)%12;const c=l-a*Math.max(-1,Math.min(k-3,9-k,1));return Math.round(255*c).toString(16).padStart(2,'0');};
+  return '#'+f(0)+f(8)+f(4);
+}
+
+function pickHue(v){
+  rainbow=false;
+  document.getElementById('rbBtn').className='rainbow-btn';
+  document.querySelectorAll('.dot').forEach(d=>d.classList.remove('sel'));
+  const c=hslToHex(+v,80,+v>45&&+v<185?42:55);
+  applyAccent(c);
+}
+
+function toggleRainbow(){
+  rainbow=!rainbow;
+  document.getElementById('rbBtn').className='rainbow-btn'+(rainbow?' on':'');
+}
+
+function buildTicks(){
+  const g=document.getElementById('ticks');
+  for(let i=0;i<60;i++){
+    const a=(i/60)*2*Math.PI-Math.PI/2;
+    const isH=i%5===0;
+    const r1=isH?100:107, r2=114;
+    const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',(120+r1*Math.cos(a)).toFixed(2));
+    line.setAttribute('y1',(120+r1*Math.sin(a)).toFixed(2));
+    line.setAttribute('x2',(120+r2*Math.cos(a)).toFixed(2));
+    line.setAttribute('y2',(120+r2*Math.sin(a)).toFixed(2));
+    line.setAttribute('stroke',isH?'rgba(255,255,255,0.25)':'rgba(255,255,255,0.1)');
+    line.setAttribute('stroke-width',isH?'1.5':'0.75');
+    g.appendChild(line);
+  }
+  for(let i=1;i<=12;i++){
+    const a=(i/12)*2*Math.PI-Math.PI/2;
+    const r=85;
+    const t=document.createElementNS('http://www.w3.org/2000/svg','text');
+    t.setAttribute('x',(120+r*Math.cos(a)).toFixed(2));
+    t.setAttribute('y',(120+r*Math.sin(a)).toFixed(2));
+    t.setAttribute('text-anchor','middle');
+    t.setAttribute('dominant-baseline','central');
+    t.setAttribute('font-size','11');
+    t.setAttribute('fill','rgba(240,240,240,0.3)');
+    t.setAttribute('font-family','Courier New, monospace');
+    t.textContent=i;
+    g.appendChild(t);
+  }
+}
+
+function loop(){
+  const now=new Date();
+  const H=now.getHours(), M=now.getMinutes(), S=now.getSeconds(), ms=now.getMilliseconds();
+
+  if(rainbow){
+    rbAngle=(rbAngle+0.6)%360;
+    applyAccent(hslToHex(rbAngle,80,rbAngle>45&&rbAngle<185?42:55));
+  }
+
+  document.getElementById('greet').textContent=greet(H);
+
+  if(mode==='d'){
+    const ap=H>=12?'PM':'AM';
+    const dh=fmt===12?((H%12)||12):H;
+    document.getElementById('hhmm').innerHTML=pad(dh)+'<span class="col">:</span>'+pad(M);
+    document.getElementById('ss').textContent=':'+pad(S);
+    document.getElementById('ms').textContent=pad(ms,3);
+    document.getElementById('ap').textContent=fmt===12?ap:'';
+    const sf=(S*1000+ms)/60000, mf=(M*60+S)/3600, hf=((H%12)*3600+M*60+S)/43200;
+    document.getElementById('hrArc').style.strokeDasharray=C122;
+    document.getElementById('hrArc').style.strokeDashoffset=C122*(1-hf);
+    document.getElementById('mnArc').style.strokeDasharray=C106;
+    document.getElementById('mnArc').style.strokeDashoffset=C106*(1-mf);
+    document.getElementById('scArc').style.strokeDasharray=C90;
+    document.getElementById('scArc').style.strokeDashoffset=C90*(1-sf);
+  } else {
+    const sDeg=(S+ms/1000)*6, mDeg=(M+S/60)*6, hDeg=((H%12)+M/60)*30;
+    ['hHand','mHand','sHand'].forEach((id,i)=>{
+      document.getElementById(id).setAttribute('transform',`rotate(${[hDeg,mDeg,sDeg][i].toFixed(3)},120,120)`);
+    });
+  }
+
+  const wd=now.getDay();
+  document.getElementById('dr').textContent=DAYS[wd]+', '+MONTHS[now.getMonth()]+' '+now.getDate()+', '+now.getFullYear();
+  document.getElementById('db').innerHTML=DAYS.map((d,i)=>`<span class="dy${i===wd?' now':''}">${d}</span>`).join('');
+
+  requestAnimationFrame(loop);
+}
+
+buildTicks();
+applyAccent(acc);
+loop();
+</script>
+</body>
+</html>
